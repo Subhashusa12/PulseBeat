@@ -1,0 +1,51 @@
+name: Build PulseBeat APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip Project
+        run: unzip -o PulseBeat_MusicPlayer_Android.zip
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build Debug & Release APKs
+        working-directory: PulseBeatMusicPlayer
+        run: gradle assembleDebug assembleRelease --no-daemon
+
+      - name: Sign Release APK
+        working-directory: PulseBeatMusicPlayer
+        run: |
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          keytool -genkeypair -v -keystore pulsebeat-release.jks -alias pulsebeat -keyalg RSA -keysize 2048 -validity 10000 -storepass PulseBeat2026 -keypass PulseBeat2026 -dname "CN=PulseBeat, OU=Mobile, O=PulseBeat, L=India, ST=IN, C=IN"
+          "$BUILD_TOOLS/zipalign" -v -p 4 app/build/outputs/apk/release/app-release-unsigned.apk app-release-aligned.apk
+          "$BUILD_TOOLS/apksigner" sign --ks pulsebeat-release.jks --ks-key-alias pulsebeat --ks-pass pass:PulseBeat2026 --key-pass pass:PulseBeat2026 --out PulseBeat-Release-Signed.apk app-release-aligned.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PulseBeat-Release-Signed-APK
+          path: PulseBeatMusicPlayer/PulseBeat-Release-Signed.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PulseBeat-Debug-APK
+          path: PulseBeatMusicPlayer/app/build/outputs/apk/debug/app-debug.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PulseBeat-Keystore-KEEP-SAFE
+          path: PulseBeatMusicPlayer/pulsebeat-release.jks
